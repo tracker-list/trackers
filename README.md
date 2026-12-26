@@ -2,13 +2,13 @@
 
 Updated: 2026-12-26
 
-- **ALL**: 256 trackers
+- **ALL**: 311 trackers
 - **BEST**: 100 trackers
-- **HTTP**: 47 trackers
-- **HTTPS**: 21 trackers
-- **UDP**: 148 trackers
-- **IP**: 91 trackers
-- **WS**: 8 trackers
+- **HTTP**: 63 trackers
+- **HTTPS**: 34 trackers
+- **UDP**: 173 trackers
+- **IP**: 89 trackers
+- **WS**: 9 trackers
 - **I2P**: 20 trackers
 - **Yggdrasil**: 3 trackers
 - **Yggdrasil IP**: 9 trackers

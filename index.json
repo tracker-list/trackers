@@ -1,17 +1,17 @@
 {
   "updated": "2026-12-26",
   "blacklist": {
-    "curated": 451,
-    "failed": 2575
+    "curated": 227,
+    "failed": 3227
   },
   "counts": {
-    "all": 256,
+    "all": 311,
     "best": 100,
-    "http": 47,
-    "https": 21,
-    "udp": 148,
-    "ip": 91,
-    "ws": 8,
+    "http": 63,
+    "https": 34,
+    "udp": 173,
+    "ip": 89,
+    "ws": 9,
     "i2p": 20,
     "yggdrasil": 3,
     "yggdrasil_ip": 9
