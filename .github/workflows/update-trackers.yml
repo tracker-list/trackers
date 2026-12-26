@@ -14,9 +14,12 @@ on:
 
 permissions:
   contents: write
+  issues: write
 
+# Shared with av-audit.yml so the two writers serialize instead of racing on
+# main. Never cancel: an in-flight run has already fetched/validated data.
 concurrency:
-  group: update-trackers
+  group: tracker-data
   cancel-in-progress: false
 
 jobs:
@@ -26,6 +29,11 @@ jobs:
 
     env:
       UA: Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/69.0.3497.100 Safari/537.36
+      # best.txt selection: candidates come from SOURCES_BEST, are filtered to a
+      # smoothed RTT <= BEST_MAX_RTT_MS (ms) and capped at BEST_MAX entries
+      # (0 disables the respective rule). Read by update_trackers.py and validate.py.
+      BEST_MAX: "100"
+      BEST_MAX_RTT_MS: "300"
       # Newline separated. Leave unset to use the defaults baked into the script.
       SOURCES_ALL: |
         https://raw.githubusercontent.com/ngosang/trackerslist/master/trackers_all.txt
@@ -65,17 +73,24 @@ jobs:
 
     steps:
       - name: Checkout
-        uses: actions/checkout@v5
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
         with:
           fetch-depth: 0
 
       - name: Set up Python
-        uses: actions/setup-python@v6
+        uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
         with:
           python-version: "3.12"
 
       - name: Generate tracker files
-        run: python3 scripts/update_trackers.py --workers 64
+        run: |
+          set -Eeuo pipefail
+          start=${SECONDS}
+          rc=0
+          python3 scripts/update_trackers.py --workers 64 || rc=$?
+          elapsed=$(( SECONDS - start ))
+          echo "Generator duration: ${elapsed}s (exit ${rc})" >> "$GITHUB_STEP_SUMMARY"
+          exit "${rc}"
 
       - name: Validate generated lists
         run: python3 scripts/validate.py
@@ -84,15 +99,123 @@ jobs:
         run: |
           set -Eeuo pipefail
 
+          # workflow_dispatch can be pointed at a tag; there is nothing to push to.
+          if [ "${GITHUB_REF_TYPE:-branch}" != "branch" ]; then
+            echo "Not on a branch; skipping commit/push."
+            exit 0
+          fi
+
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
 
-          git add -A
+          # Published content: a commit only happens when one of these actually
+          # changed vs HEAD, so metadata-only churn (latency.tsv, caches, README
+          # timestamps) never produces a commit on its own.
+          CONTENT_FILES=(
+            all.txt best.txt http.txt https.txt udp.txt ws.txt ip.txt i2p.txt
+            yggdrasil.txt yggdrasil_ip.txt all_aria2.txt best_aria2.txt
+            scrape.txt blacklist.txt failed.txt index.json
+          )
+          EXISTING=()
+          for f in "${CONTENT_FILES[@]}"; do
+            if [ -e "$f" ]; then
+              EXISTING+=("$f")
+            fi
+          done
+
+          content_changed=0
+          for f in "${EXISTING[@]}"; do
+            if ! git diff --quiet HEAD -- "$f"; then
+              content_changed=1
+              break
+            fi
+            # A brand new (untracked) content file is a change too.
+            if ! git ls-files --error-unmatch -- "$f" >/dev/null 2>&1; then
+              content_changed=1
+              break
+            fi
+          done
+
+          if [ "${content_changed}" -ne 1 ]; then
+            echo "No published content changed; nothing to commit."
+            exit 0
+          fi
+
+          STAGE=("${EXISTING[@]}")
+          for f in README.md latency.tsv av_cache.tsv av_progress.txt; do
+            if [ -e "$f" ]; then
+              STAGE+=("$f")
+            fi
+          done
+          if [ "${#STAGE[@]}" -eq 0 ]; then
+            echo "Nothing to stage; nothing to commit."
+            exit 0
+          fi
+          git add -- "${STAGE[@]}"
+
           if git diff --cached --quiet; then
-            echo "No changes to commit."
+            echo "Nothing staged; nothing to commit."
             exit 0
           fi
 
           UPDATE=$(date -u '+%Y-%m-%d')
           git commit -m "Update tracker lists (${UPDATE})"
-          git push origin "HEAD:${GITHUB_REF_NAME}"
+
+          for attempt in 1 2 3; do
+            if git pull --rebase origin "${GITHUB_REF_NAME}" \
+              && git push origin "HEAD:${GITHUB_REF_NAME}"; then
+              exit 0
+            fi
+            # A real conflict replays identically on every retry: report it and
+            # stop instead of sleeping through three pointless attempts.
+            CONFLICTS=$(git diff --name-only --diff-filter=U || true)
+            if [ -n "${CONFLICTS}" ]; then
+              echo "Rebase conflict on ${GITHUB_REF_NAME}; manual resolution required:" >&2
+              printf '%s\n' "${CONFLICTS}" >&2
+              git rebase --abort >/dev/null 2>&1 || true
+              exit 1
+            fi
+            echo "Push attempt ${attempt} failed; retrying in 5s." >&2
+            git rebase --abort >/dev/null 2>&1 || true
+            sleep 5
+          done
+          echo "Failed to push after 3 attempts." >&2
+          exit 1
+
+      - name: Report failure
+        # A job timeout reports as cancelled, which plain failure() misses.
+        if: failure() || cancelled()
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          WORKFLOW_NAME: ${{ github.workflow }}
+        run: |
+          set -Eeuo pipefail
+
+          TITLE="Automation failure"
+          LABEL="automation"
+          RUN_URL="${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}"
+          NOW="$(date -u '+%Y-%m-%d %H:%M:%S UTC')"
+          BODY=$(printf 'Workflow: %s\nRun: %s\nUTC time: %s\n' "${WORKFLOW_NAME}" "${RUN_URL}" "${NOW}")
+
+          # `|| true` guards only the SIGPIPE from head, not gh itself: if the
+          # lookup fails, ISSUE stays empty and we fall through to creating a
+          # new issue instead of silently reporting "no open issue".
+          ISSUE=$(gh issue list --label "${LABEL}" --state open --limit 100 \
+            --json number,title \
+            --jq '.[] | select(.title == "Automation failure") | .number' \
+            | head -n 1 || true)
+
+          if [ -n "${ISSUE}" ]; then
+            # Commenting can fail (locked or deleted issue); then create instead.
+            if gh issue comment "${ISSUE}" --body "${BODY}"; then
+              exit 0
+            fi
+            echo "Commenting on issue ${ISSUE} failed; creating a new issue." >&2
+          fi
+
+          # The label is optional: creating it can fail (no permission, repo
+          # setting), and issue create must not hard-fail because of that.
+          gh label create "${LABEL}" --force >/dev/null 2>&1 || true
+          if ! gh issue create --label "${LABEL}" --title "${TITLE}" --body "${BODY}"; then
+            gh issue create --title "${TITLE}" --body "${BODY}"
+          fi

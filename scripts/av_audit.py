@@ -10,11 +10,11 @@ blacklist.txt:
   * clean              -> the host's entries are removed from those two sections
                           again (unless an upstream blacklist also lists them)
 
-The audit is cache-driven, so a daily run only re-checks hosts whose verdict is
-older than AV_TTL_DAYS. VirusTotal's public API allows 4 requests/minute, so
-lookups are paced (VT_MIN_INTERVAL, default 15s) and capped per run
-(VT_MAX_LOOKUPS, default 200). Google Safe Browsing answers the whole list in
-one POST.
+The audit is cache-driven, so a weekly run (the workflow fires every Monday)
+only re-checks hosts whose verdict is older than AV_TTL_DAYS. VirusTotal's
+public API allows 4 requests/minute, so lookups are paced (VT_MIN_INTERVAL,
+default 15s) and capped per run (VT_MAX_LOOKUPS, default 30). Google Safe
+Browsing answers the whole list in one POST.
 
 Secrets (env):
     VIRUSTOTAL_API_KEY   VirusTotal API key (x-apikey)
@@ -37,9 +37,10 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 from update_trackers import (  # noqa: E402
+    BLACKLIST_FILE,
+    FAILED_FILE,
     blacklist_summary,
     load_blacklist,
-    parse_blacklist_entries,
     refresh_blacklist_curated,
     split_host_port,
     split_blacklist,
@@ -50,7 +51,7 @@ ROOT = Path(__file__).resolve().parent.parent
 CACHE_FILE = "av_cache.tsv"
 CACHE_TTL_DAYS = int(os.environ.get("AV_TTL_DAYS", "7"))
 VT_MIN_INTERVAL = float(os.environ.get("VT_MIN_INTERVAL", "15"))
-VT_MAX_LOOKUPS = int(os.environ.get("VT_MAX_LOOKUPS", "200"))
+VT_MAX_LOOKUPS = int(os.environ.get("VT_MAX_LOOKUPS", "30"))
 VT_MALICIOUS_MIN = int(os.environ.get("VT_MALICIOUS_MIN", "2"))
 VT_SUSPICIOUS_MIN = int(os.environ.get("VT_SUSPICIOUS_MIN", "3"))
 
@@ -221,25 +222,47 @@ def hosts_in_lists(path: Path) -> dict[str, list[str]]:
 
 
 def update_blacklist_for_hosts(cache: dict[str, dict[str, str]], host_urls: dict[str, list[str]],
-                               bl_path: Path, ua: str, today: str) -> dict[str, str]:
-    """Apply the cached verdicts to blacklist.txt (AV + suspicious sections)."""
-    existing = load_blacklist(bl_path)
-    curated, failed = split_blacklist(existing)
+                               bl_path: Path, ua: str) -> dict[str, str]:
+    """Apply the cached verdicts to the curated blacklist.txt (AV + suspicious sections).
 
-    # Entries coming from the upstream blacklists are never removed here.
+    Only the curated sections of blacklist.txt are read and rewritten. Older
+    layouts kept ``failed verification: *`` entries in that file too: those are
+    migrated into failed.txt instead of being dropped.
+    """
+    curated, stray_failed = split_blacklist(load_blacklist(bl_path))
+    if stray_failed:
+        failed_path = bl_path.with_name(FAILED_FILE)
+        failed = load_blacklist(failed_path)
+        for url, reason in stray_failed.items():
+            failed.setdefault(url, reason)
+        write_blacklist(failed_path, failed)
+
+    # Entries coming from the upstream blacklists are never removed here. When
+    # the merge came back empty the upstream fetch failed: nothing is protected
+    # then, so skip the removal pass entirely rather than dropping curated bans.
     upstream = refresh_blacklist_curated({}, ua, fetch_sources=True)
-    protected = {u for u, r in upstream.items() if r in (MALICIOUS, SUSPICIOUS)}
-
-    # Drop every audit-managed entry from the two host-ban sections first:
-    # entries whose host is in the cache are managed by this script, anything
-    # else (upstream lists, hand edits) is left alone.
-    for url, reason in list(curated.items()):
-        if reason not in (MALICIOUS, SUSPICIOUS):
-            continue
-        if url in protected:
-            continue
-        _, host, _ = split_host_port(url)
-        if host in cache:
+    protected = {u for u, r in upstream.items() if r in (MALICIOUS, SUSPICIOUS)} if upstream else None
+    if protected is None:
+        print(
+            "[warn] upstream blacklist fetch failed: keeping the curated AV/suspicious entries",
+            file=sys.stderr,
+        )
+    else:
+        # Remove an audit-managed ban only when the cached verdict is no longer
+        # a ban (clean/unknown). While the verdict is still malicious/suspicious
+        # the entry stays: hosts that drop out of all.txt are not re-added by
+        # the loop below, so deleting them here would republish the host.
+        for url, reason in list(curated.items()):
+            if reason not in (MALICIOUS, SUSPICIOUS):
+                continue
+            if url in protected:
+                continue
+            _, host, _ = split_host_port(url)
+            status = cache.get(host, {}).get("status")
+            if status is None:
+                continue  # not managed by this script (upstream lists, hand edits)
+            if status in (MALICIOUS, SUSPICIOUS):
+                continue  # still banned: keep the curated entry
             del curated[url]
 
     flagged = 0
@@ -252,10 +275,9 @@ def update_blacklist_for_hosts(cache: dict[str, dict[str, str]], host_urls: dict
             curated.setdefault(url, status)
 
     final = dict(curated)
-    final.update(failed)
     write_blacklist(bl_path, final)
     print(f"Blacklisted hosts flagged by the audit: {flagged}")
-    print(f"Blacklist: {len(final)} urls ({blacklist_summary(final)})")
+    print(f"Blacklist: {len(final)} curated urls ({blacklist_summary(final)})")
     return final
 
 
@@ -273,7 +295,7 @@ def main() -> int:
 
     today = datetime.now(timezone.utc).strftime("%Y-%m-%d")
     cache_path = ROOT / CACHE_FILE
-    bl_path = ROOT / "blacklist.txt"
+    bl_path = ROOT / BLACKLIST_FILE
     cache = load_cache(cache_path)
     host_urls = hosts_in_lists(ROOT / "all.txt")
     print(f"Hosts in all.txt: {len(host_urls)}; cached verdicts: {len(cache)}")
@@ -321,7 +343,7 @@ def main() -> int:
     write_progress(ROOT / PROGRESS_FILE, host_urls, cache, today)
 
     ua = os.environ.get("UA", "Mozilla/5.0")
-    update_blacklist_for_hosts(cache, host_urls, bl_path, ua, today)
+    update_blacklist_for_hosts(cache, host_urls, bl_path, ua)
     return 0
 
 

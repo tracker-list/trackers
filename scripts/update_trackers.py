@@ -19,10 +19,14 @@ import json
 import os
 import random
 import re
+import shutil
 import socket
 import ssl
 import struct
+import subprocess
 import sys
+import tempfile
+import threading
 import time
 import urllib.parse
 import urllib.request
@@ -267,9 +271,16 @@ SECTION_ORDER = [
 FAILED_PREFIX = "failed verification: "
 FAILED_REASONS = tuple(r for r in SECTION_ORDER if r.startswith(FAILED_PREFIX))
 
+# Data files holding the two blacklist kinds.
+BLACKLIST_FILE = "blacklist.txt"   # curated sections only
+FAILED_FILE = "failed.txt"         # CI check failures, rewritten every run
+INDEX_FILE = "index.json"          # machine-readable counts (see README)
+
 # Sections whose entries are re-probed every run: pass -> removed and
-# republished, fail -> stay (with the fresh failure reason).
-RECHECK_REASONS = set(FAILED_REASONS) | {"unreachable"}
+# republished, fail -> stay (with the fresh failure reason). Upstream
+# ``duplicate`` entries are re-probed too: alive -> back into the pool (they may
+# be silently collapsed again), dead -> failed verification.
+RECHECK_REASONS = set(FAILED_REASONS) | {"unreachable", "duplicate"}
 
 # Reasons that mean "this host is hostile": those ban the whole host. Every other
 # reason only blacklists the exact announce URL, so healthy trackers running on
@@ -380,7 +391,7 @@ def write_blacklist(path: Path, entries: dict[str, str]) -> None:
 
 
 def load_blacklist(path: Path) -> dict[str, str]:
-    """Read blacklist.txt -> {url: reason}."""
+    """Read a sectioned blacklist file (blacklist.txt / failed.txt) -> {url: reason}."""
     if not path.exists():
         return {}
     entries: dict[str, str] = {}
@@ -476,16 +487,30 @@ def _public_address(host: str) -> str | None:
     return None
 
 
+# Per-run DNS cache (host -> resolved address, or None when it does not
+# resolve), shared by the DNS check and the duplicate collapse so every hostname
+# is looked up once per run.
+_DNS_CACHE: dict[str, str | None] = {}
+_DNS_LOCK = threading.Lock()
+
+
 def host_resolves(host: str) -> bool:
     if is_ip_literal(host) or is_i2p(host) or is_yggdrasil_host(host):
         return True  # literals and overlay networks are not DNS-checked
-    return _public_address(host.strip("[]")) is not None
+    return resolve_ip(host) is not None
 
 
 def resolve_ip(host: str) -> str | None:
+    """Resolved address of a host, cached for the whole run (thread-safe)."""
     if is_ip_literal(host):
         return host.strip("[]")
-    return _public_address(host.strip("[]"))
+    with _DNS_LOCK:
+        if host in _DNS_CACHE:
+            return _DNS_CACHE[host]
+    addr = _public_address(host.strip("[]"))
+    with _DNS_LOCK:
+        _DNS_CACHE[host] = addr
+    return addr
 
 
 def tcp_connect_rtt(host: str, port: int, timeout: float = 1.5, attempts: int = 2) -> float | None:
@@ -562,7 +587,9 @@ ANNOUNCE_QUERY = urllib.parse.urlencode(
         "left": "0",
         "compact": "1",
         "numwant": "0",
-        "event": "started",
+        # "stopped" so the probe never registers a phantom peer at the runner's
+        # IP; a bencoded dict is still the liveness signal.
+        "event": "stopped",
     }
 )
 
@@ -728,6 +755,16 @@ def write_aria2(path: Path, urls: list[str]) -> None:
     path.write_text(",".join(urls) + "\n", encoding="utf-8")
 
 
+def write_index(path: Path, updated: str, curated: int, failed: int, counts: dict[str, int]) -> None:
+    """Machine-readable index of the counts: 2-space JSON, keys in README order."""
+    payload = {
+        "updated": updated,
+        "blacklist": {"curated": curated, "failed": failed},
+        "counts": {key: counts.get(key, 0) for key in OUTPUT_FILES},
+    }
+    path.write_text(json.dumps(payload, indent=2) + "\n", encoding="utf-8")
+
+
 def build_set(texts: list[str], bl_urls: set[str], bl_hosts: set[str]):
     candidates = []
     seen = set()
@@ -743,11 +780,31 @@ def build_set(texts: list[str], bl_urls: set[str], bl_hosts: set[str]):
     return candidates
 
 
+UPDATED_RE = re.compile(r"^Updated: (\d{4}-\d{2}-\d{2})\s*$", re.M)
+# Any line that starts like the date line (well-formed or not) is overwritten
+# rather than duplicated; a README without one gets a fresh line under the H1.
+UPDATED_LINE_RE = re.compile(r"^Updated:.*$", re.M)
+TITLE_RE = re.compile(r"^# .*$", re.M)
+
+
+def readme_updated(text: str) -> str:
+    """The well-formed ``Updated: YYYY-MM-DD`` date in a README ("" when absent)."""
+    m = UPDATED_RE.search(text)
+    return m.group(1) if m else ""
+
+
 def update_readme(readme: Path, counts: dict[str, int], updated: str) -> None:
     if not readme.exists():
         return
     text = readme.read_text(encoding="utf-8", errors="replace")
-    text = re.sub(r"^Updated: .*$", f"Updated: {updated}", text, flags=re.M)
+    if UPDATED_LINE_RE.search(text):
+        text = UPDATED_LINE_RE.sub(f"Updated: {updated}", text, count=1)
+    else:
+        title = TITLE_RE.search(text)
+        if title:
+            text = f"{text[:title.end()]}\n\nUpdated: {updated}{text[title.end():]}"
+        else:
+            text = f"Updated: {updated}\n\n{text}"
     labels = {
         "all": "ALL",
         "best": "BEST",
@@ -777,6 +834,39 @@ def update_readme(readme: Path, counts: dict[str, int], updated: str) -> None:
 
 LATENCY_FILE = "latency.tsv"
 SCRAPE_FILE = "scrape.txt"
+
+# Selection rule for best.txt: the candidates are the trackers that appear in
+# at least one upstream "best" list (SOURCES_BEST); in the latency order they
+# are then filtered by smoothed RTT and capped, so best.txt stays a short list
+# of fast trackers. 0 disables the respective rule. Overridable from the
+# environment (the workflows set both explicitly).
+BEST_MAX = int(os.environ.get("BEST_MAX", "100"))
+BEST_MAX_RTT_MS = float(os.environ.get("BEST_MAX_RTT_MS", "300"))
+
+# Files whose content drives the README's ``Updated:`` line: the published
+# lists themselves plus both blacklist files (metadata like latency.tsv is
+# deliberately not listed; index.json is derived from these + the same date, so
+# it never drives the date on its own).
+CONTENT_FILES = (
+    *OUTPUT_FILES.values(),
+    "all_aria2.txt",
+    "best_aria2.txt",
+    BLACKLIST_FILE,
+    FAILED_FILE,
+    SCRAPE_FILE,
+)
+
+
+def content_changed(stage: Path, out: Path) -> bool:
+    """True when any staged output file differs from the one currently in out/."""
+    for name in CONTENT_FILES:
+        new, old = stage / name, out / name
+        if new.exists() != old.exists():
+            return True
+        if new.exists() and new.read_bytes() != old.read_bytes():
+            return True
+    return False
+
 
 # Sources whose failure means the run is not trustworthy.
 CRITICAL_SOURCES = (
@@ -810,12 +900,26 @@ def sources_healthy(stats: list[tuple[str, int]], max_fail_pct: int = 25) -> boo
     return True
 
 
+def parent_domain(host: str) -> str | None:
+    """Everything after the first label (tracker.a.com -> a.com).
+
+    None for hosts without a parent (a.com, localhost): those are never
+    collapsed, so unrelated trackers sharing a host/IP stay separate.
+    """
+    if host.count(".") < 2:
+        return None
+    return host.split(".", 1)[1]
+
+
 def collapse_duplicates(urls: list[str], workers: int = 32):
     """Drop domain-hosted announces that resolve to the same tracker endpoint.
 
-    Grouping key is (resolved ip, scheme, port, path); one URL per group is kept
-    (alphabetically first), the rest go to the blacklist as ``duplicate``.
-    IP-literal entries are never collapsed — they are the DNS-free variants.
+    Grouping key is (resolved ip, scheme, port, path, parent domain); one URL per
+    group is kept (alphabetically first), the rest are reported as duplicates.
+    The parent domain keeps unrelated trackers that share a host/IP (shared
+    hosting, reverse proxy, Cloudflare) apart: tracker.a.com and alt.a.com
+    collapse, tracker.a.com and tracker.b.com never do. IP-literal entries and
+    overlay hosts are never collapsed — they are the DNS-free variants.
     Returns (kept, duplicates).
     """
     def group_key(url: str):
@@ -824,10 +928,13 @@ def collapse_duplicates(urls: list[str], workers: int = 32):
             return None
         if is_ip_literal(host) or is_i2p(host) or is_yggdrasil_host(host) or is_yggdrasil_ip(host):
             return None
+        parent = parent_domain(host)
+        if parent is None:
+            return None
         ip = resolve_ip(host)
         if ip is None:
             return None
-        return (ip, scheme, port, url_path(url) or "/")
+        return (ip, scheme, port, url_path(url) or "/", parent)
 
     with ThreadPoolExecutor(max_workers=workers) as pool:
         keys = list(pool.map(group_key, urls))
@@ -887,6 +994,21 @@ def order_by_latency(urls: list[str], latency: dict[str, float]) -> list[str]:
     return known + unknown
 
 
+def select_best(urls: list[str], latency: dict[str, float]) -> list[str]:
+    """Best-list selection: RTT threshold, then cap, on the latency-ordered candidates.
+
+    ``urls`` is already ordered fastest-first (order_by_latency). Entries with
+    no measured RTT (never probed: ws://, I2P and Yggdrasil hosts) do not pass
+    a configured threshold. BEST_MAX_RTT_MS / BEST_MAX of 0 disable the rule.
+    """
+    selected = list(urls)
+    if BEST_MAX_RTT_MS > 0:
+        selected = [u for u in selected if u in latency and latency[u] <= BEST_MAX_RTT_MS]
+    if BEST_MAX > 0:
+        selected = selected[:BEST_MAX]
+    return selected
+
+
 def scrape_pass(urls: list[str], workers: int = 32) -> list[str]:
     http_urls = [u for u in urls if split_host_port(u)[0] in ("http", "https")]
     supported: list[str] = []
@@ -914,7 +1036,10 @@ def main() -> int:
     ap.add_argument(
         "--no-blacklist-update",
         action="store_true",
-        help="keep blacklist.txt as-is instead of refreshing it (upstream merge + check results)",
+        help=(
+            "keep blacklist.txt and failed.txt exactly as-is "
+            "(no upstream merge, no check results recorded)"
+        ),
     )
     ap.add_argument(
         "--max-drop-pct",
@@ -928,6 +1053,24 @@ def main() -> int:
 
     out = Path(args.out).resolve()
     out.mkdir(parents=True, exist_ok=True)
+    # Every output is staged first (inside out/, so os.replace() is atomic) and
+    # only swapped in after validate.py accepts the staged tree. A failure
+    # leaves the files in out/ untouched. The TemporaryDirectory context removes
+    # the staging dir on every exit path (a SIGKILL can still leave one).
+    with tempfile.TemporaryDirectory(prefix=".staging-", dir=out) as stage_dir:
+        return run(args, out, Path(stage_dir))
+
+
+def run(args: argparse.Namespace, out: Path, stage: Path) -> int:
+    # Inputs validate.py checks next to the generated files (and the previous
+    # latency.tsv, whose history update_latency() reads). scrape.txt is only
+    # regenerated with verification on, otherwise the old one is carried over.
+    carried = ["README.md", BLACKLIST_FILE, FAILED_FILE, LATENCY_FILE]
+    if args.no_verify:
+        carried.append(SCRAPE_FILE)
+    for name in carried:
+        if (out / name).exists():
+            shutil.copyfile(out / name, stage / name)
 
     ua = os.environ.get("UA", DEFAULT_UA)
     # Sources can be overridden from the workflow through env vars
@@ -939,9 +1082,15 @@ def main() -> int:
     # Blacklist: curated sections come from upstreams (+ manual edits),
     # the "failed verification: *" sections come from our own checks.
     # ------------------------------------------------------------------ #
-    bl_path = out / "blacklist.txt"
-    existing = load_blacklist(bl_path)
-    existing_curated, existing_failed = split_blacklist(existing)
+    # Curated sections live in blacklist.txt, the CI's own check failures in
+    # failed.txt (a missing failed.txt simply means "no previous failures").
+    # Anything that still sits under a "failed verification: *" header in
+    # blacklist.txt (pre-split legacy file) is treated as a previous failure.
+    bl_entries = load_blacklist(out / BLACKLIST_FILE)
+    existing_curated, stray_failed = split_blacklist(bl_entries)
+    existing_failed = load_blacklist(out / FAILED_FILE)
+    for url, reason in stray_failed.items():
+        existing_failed.setdefault(url, reason)
 
     updating = not args.no_blacklist_update
     curated = (
@@ -954,19 +1103,28 @@ def main() -> int:
         if url in curated:
             del existing_failed[url]
 
-    bl_urls, bl_hosts = blacklist_bans(curated)
+    _, bl_hosts = blacklist_bans(curated)
 
-    # Everything that failed a check last run (and the upstream "unreachable"
-    # section) is re-probed: alive -> back into the lists, dead -> stays banned.
+    # Everything that failed a check last run, the upstream "unreachable"
+    # section and the duplicate entries are re-probed: alive -> back into the
+    # lists, dead -> stays banned. The rest of the curated blacklist is
+    # permanent.
+    rechecking = updating and not args.no_verify
     recheckable = {u for u, r in curated.items() if r in RECHECK_REASONS}
     permanent_curated = {u: r for u, r in curated.items() if r not in RECHECK_REASONS}
-    recheck = sorted(recheckable | set(existing_failed)) if (updating and not args.no_verify) else []
+    recheck = sorted(recheckable | set(existing_failed)) if rechecking else []
     # Everything that will be probed in the recheck pass stays out of the
-    # candidate pool so each URL is verified exactly once.
-    ban_for_candidates = set(permanent_curated) | set(recheck)
+    # candidate pool so each URL is verified exactly once; when nothing is
+    # re-probed, the re-checkable curated entries and the previous failures
+    # simply stay banned.
+    ban_for_candidates = set(permanent_curated) | (
+        set(recheck) if rechecking else (recheckable | set(existing_failed))
+    )
 
+    timer = time.monotonic()
     all_texts, all_stats = fetch_sources(all_sources, ua)
     best_texts, best_stats = fetch_sources(best_sources, ua)
+    print(f"Fetch sources: {time.monotonic() - timer:.1f}s")
     for url, n in all_stats + best_stats:
         print(f"  {n:5d}  {url}")
     if not args.no_verify and not sources_healthy(all_stats + best_stats):
@@ -976,6 +1134,7 @@ def main() -> int:
     best_candidates = build_set(best_texts, ban_for_candidates, bl_hosts)
     print(f"Candidates: all={len(all_candidates)} best={len(best_candidates)}")
 
+    timer = time.monotonic()
     if args.no_verify:
         all_valid = sorted(all_candidates)
         failed_all: dict[str, str] = {}
@@ -992,6 +1151,7 @@ def main() -> int:
         all_valid = sorted(set(ok_all) | set(ok_recheck))
         dropped = count_reasons(failed_all)
         resurrected = sorted(ok_recheck)
+    print(f"Verify: {time.monotonic() - timer:.1f}s")
 
     print(f"After verification: all={len(all_valid)} "
           f"(dropped dns={dropped['dns']} tcp={dropped['tcp']} tls={dropped['tls']} "
@@ -1003,25 +1163,32 @@ def main() -> int:
     # ------------------------------------------------------------------ #
     # Duplicates + latency ordering + scrape support
     # ------------------------------------------------------------------ #
+    timer = time.monotonic()
     if not args.no_verify:
         all_valid, duplicate_urls = collapse_duplicates(all_valid, workers=args.workers)
         if duplicate_urls:
             print(f"Duplicate endpoints collapsed: {len(duplicate_urls)}")
     else:
         duplicate_urls = []
+    print(f"Duplicate collapse: {time.monotonic() - timer:.1f}s")
 
+    timer = time.monotonic()
     today = datetime.now(timezone.utc).strftime("%Y-%m-%d")
-    latency = update_latency(out / LATENCY_FILE, {u: rtts[u] for u in all_valid if u in rtts}, today)
+    latency = update_latency(stage / LATENCY_FILE, {u: rtts[u] for u in all_valid if u in rtts}, today)
     all_valid = order_by_latency(all_valid, latency)
+    print(f"Latency order: {time.monotonic() - timer:.1f}s")
 
-    all_set = set(all_valid)
-    best_valid = [u for u in all_valid if u in set(best_candidates)]
+    best_valid = select_best([u for u in all_valid if u in set(best_candidates)], latency)
+    print(f"Best selection: {len(best_valid)} trackers "
+          f"(cap={BEST_MAX or 'none'}, max rtt={f'{BEST_MAX_RTT_MS:g} ms' if BEST_MAX_RTT_MS else 'none'})")
 
     scrape_urls: list[str] = []
+    timer = time.monotonic()
     if not args.no_verify:
         scrape_urls = order_by_latency(scrape_pass(all_valid, workers=args.workers), latency)
-        write_lines(out / SCRAPE_FILE, scrape_urls)
+        write_lines(stage / SCRAPE_FILE, scrape_urls)
         print(f"Scrape supported: {len(scrape_urls)}")
+    print(f"Scrape pass: {time.monotonic() - timer:.1f}s")
 
     # ------------------------------------------------------------------ #
     # Mass-drop guard: never publish a list that collapsed because of a bad run
@@ -1039,24 +1206,39 @@ def main() -> int:
             return 1
 
     # ------------------------------------------------------------------ #
-    # Blacklist output: curated + fresh check results + new duplicates
+    # Blacklist output into the staging dir: permanent curated entries,
+    # fresh check results + re-checkable curated entries. Duplicates collapsed
+    # in this run are never persisted: they are re-derived from the sources
+    # every run (alive ones come back through the recheck).
     # ------------------------------------------------------------------ #
-    if updating and not args.no_verify:
-        failed_sections = {
+    timer = time.monotonic()
+    if rechecking:
+        # Re-probed entries: alive ones are back in the lists, dead ones land in
+        # failed.txt under their fresh check reason.
+        failed_out = {
             url: f"failed verification: {reason}"
             for url, reason in {**failed_all, **recheck_failed}.items()
-            if url not in curated
+            # Permanent curated entries outrank a check failure; re-checkable
+            # ones that failed recheck land under failed verification.
+            if url not in permanent_curated
         }
-        for url in duplicate_urls:
-            if url not in permanent_curated:
-                failed_sections[url] = "duplicate"
+        curated_out = dict(permanent_curated)
     else:
-        failed_sections = dict(existing_failed)
+        # Nothing was re-probed: the previous failures and the curated
+        # re-checkable entries stay exactly as they are, each in its own file.
+        failed_out = dict(existing_failed)
+        curated_out = dict(curated)
 
-    final_blacklist = dict(permanent_curated)
-    final_blacklist.update(failed_sections)
-    write_blacklist(bl_path, final_blacklist)
-    print(f"Blacklist: {len(final_blacklist)} urls ({blacklist_summary(final_blacklist)})")
+    if updating:
+        write_blacklist(stage / BLACKLIST_FILE, curated_out)
+        write_blacklist(stage / FAILED_FILE, failed_out)
+    elif not (stage / FAILED_FILE).exists():
+        # --no-blacklist-update: the carried copies are published byte for byte
+        # (no re-sort, no canonical headers, no diff); only a missing failed.txt
+        # is created empty so validate.py still finds the file.
+        write_blacklist(stage / FAILED_FILE, {})
+    print(f"Blacklist: {len(curated_out)} curated urls ({blacklist_summary(curated_out)})")
+    print(f"Failed: {len(failed_out)} urls ({blacklist_summary(failed_out)})")
 
     # ------------------------------------------------------------------ #
     # Protocol lists
@@ -1069,11 +1251,71 @@ def main() -> int:
             groups[cat].append(url)
 
     for key, filename in OUTPUT_FILES.items():
-        write_lines(out / filename, groups[key])
-    write_aria2(out / "all_aria2.txt", groups["all"])
-    write_aria2(out / "best_aria2.txt", groups["best"])
+        write_lines(stage / filename, groups[key])
+    write_aria2(stage / "all_aria2.txt", groups["all"])
+    write_aria2(stage / "best_aria2.txt", groups["best"])
 
-    update_readme(out / "README.md", {k: len(v) for k, v in groups.items()}, today)
+    # Only bump "Updated:" when the published lists changed, so a run that
+    # changes nothing produces no README diff.
+    updated = today
+    if not content_changed(stage, out) and (stage / "README.md").exists():
+        previous_text = (stage / "README.md").read_text(encoding="utf-8", errors="replace")
+        updated = readme_updated(previous_text) or today
+    update_readme(stage / "README.md", {k: len(v) for k, v in groups.items()}, updated)
+    write_index(
+        stage / INDEX_FILE,
+        updated,
+        len(curated_out),
+        len(failed_out),
+        {k: len(v) for k, v in groups.items()},
+    )
+    print(f"Write: {time.monotonic() - timer:.1f}s")
+
+    # ------------------------------------------------------------------ #
+    # Validate the staged tree (subprocess: validate imports us), then swap
+    # the files into out/ atomically. A failure leaves out/ untouched.
+    # ------------------------------------------------------------------ #
+    validator = Path(__file__).resolve().parent / "validate.py"
+    result = subprocess.run(
+        [sys.executable, str(validator), "--root", str(stage)],
+        capture_output=True,
+        text=True,
+    )
+    if result.stdout.strip():
+        print(result.stdout.strip())
+    if result.returncode != 0:
+        print(result.stderr.strip() or "validation failed", file=sys.stderr)
+        print("[error] validation failed: nothing written, out/ left untouched", file=sys.stderr)
+        return 1
+    # Swap the staged files in, keeping a backup of the ones being replaced so
+    # a failure halfway through can be rolled back. The backup lives outside
+    # out/ (it is a temporary dir, no repo cruft if the process dies).
+    staged = [p for p in sorted(stage.iterdir()) if p.is_file()]
+    with tempfile.TemporaryDirectory(prefix="trackers-backup-") as backup_dir:
+        backup = Path(backup_dir)
+        replaced = {p.name for p in staged if (out / p.name).exists()}
+        for name in replaced:
+            shutil.copyfile(out / name, backup / name)
+        try:
+            for path in staged:
+                os.replace(path, out / path.name)
+        except OSError as exc:
+            print(f"[error] publish failed: {exc}; restoring the previous files", file=sys.stderr)
+            for path in staged:
+                target = out / path.name
+                try:
+                    if path.name in replaced:
+                        shutil.copyfile(backup / path.name, target)
+                    else:
+                        target.unlink(missing_ok=True)
+                except OSError as restore_exc:
+                    print(f"[warn] could not restore {target.name}: {restore_exc}", file=sys.stderr)
+            return 1
+    published = len(staged)
+    print(
+        f"Published {published} files (blacklist={len(curated_out)} curated, "
+        f"failed={len(failed_out)}, updated={updated})"
+    )
 
     for key in OUTPUT_FILES:
         print(f"{key:14s} {len(groups[key]):4d}")
