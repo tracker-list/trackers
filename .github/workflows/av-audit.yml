@@ -1,8 +1,9 @@
 name: Antivirus Audit
 
-# Weekly-friendly host reputation audit: VirusTotal (domains / IPs) plus Google
-# Safe Browsing for every host in all.txt. Verdicts are cached in av_cache.tsv
-# (AV_TTL_DAYS, default 7) and written into blacklist.txt:
+# Weekly host reputation audit (every Monday): VirusTotal (domains / IPs) plus
+# Google Safe Browsing for every host in all.txt. Verdicts are cached in
+# av_cache.tsv (AV_TTL_DAYS, default 7 = reset every week) and written into
+# blacklist.txt:
 #   malicious  -> "# detected by antivirus software"  (host-wide ban)
 #   suspicious -> "# suspicious"                      (host-wide ban)
 #   clean      -> removed from those two sections again
@@ -11,10 +12,10 @@ name: Antivirus Audit
 
 on:
   schedule:
-    # Every two hours: the audit works through av_cache.tsv oldest-first, so a
-    # full sweep of all hosts completes within a day while each run stays short
-    # (at most 30 VirusTotal lookups, ~8 min).
-    - cron: "0 */2 * * *"
+    # Weekly reset: every Monday, split into short runs 2 hours apart. The audit
+    # works through av_cache.tsv oldest-first (TTL AV_TTL_DAYS=7), so one Monday
+    # re-checks all hosts and the rest of the week stays idle.
+    - cron: "0 */2 * * 1"
   workflow_dispatch:
 
 permissions:

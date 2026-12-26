@@ -127,7 +127,8 @@ Upstream reason phrasings are normalised (`duplicate of udp://…`, `Repeat / �
 
 ## Antivirus audit
 
-`.github/workflows/av-audit.yml` runs every two hours (`0 */2 * * *`) and on `workflow_dispatch`. It checks every
+`.github/workflows/av-audit.yml` runs **every Monday, every two hours** (`0 */2 * * 1`) and on
+`workflow_dispatch` — a weekly reset, the rest of the week stays idle. It checks every
 host in `all.txt` against host reputation engines and writes the result into the two host-ban
 sections of `blacklist.txt`:
 
@@ -144,10 +145,10 @@ sections of `blacklist.txt`:
 - **Google Safe Browsing**: `POST /v4/threatMatches:find` — one request covers up to 500 hosts.
 - `av_cache.tsv` keeps `host ⇥ status ⇥ source ⇥ checked` and is checkpointed after every
   lookup; `av_progress.txt` holds the simple `checked/pending/flagged` counters — both are committed
-  by each run, so progress survives a cancelled job. A host is only re-checked after
-  `AV_TTL_DAYS` (default 7), so the steady-state load is ~250 hosts / 7 days ≈ 36 VT lookups per run
-  (~36 lookups/day). The first sweep of all ~200 hosts spans the first ~14 hourly slots, one short
-  run each (`timeout-minutes: 45`).
+  by each run, so progress survives a cancelled job.
+- `AV_TTL_DAYS=7`: verdicts are reset **weekly**, not daily. Each Monday's runs re-check the hosts
+  oldest-first, 30 lookups per run (~8 min), so a full sweep of ~200 hosts takes ~7 runs and
+  finishes in the same day (`timeout-minutes: 45`); the other six days do nothing.
 - Entries coming from the upstream blacklists or your own edits are never removed by the audit —
   only hosts present in the cache are managed.
 - If `blacklist.txt` changed, the lists are regenerated (`update_trackers.py`), validated and
