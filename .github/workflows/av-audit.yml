@@ -1,0 +1,91 @@
+name: Antivirus Audit
+
+# Weekly-friendly host reputation audit: VirusTotal (domains / IPs) plus Google
+# Safe Browsing for every host in all.txt. Verdicts are cached in av_cache.tsv
+# (AV_TTL_DAYS, default 7) and written into blacklist.txt:
+#   malicious  -> "# detected by antivirus software"  (host-wide ban)
+#   suspicious -> "# suspicious"                      (host-wide ban)
+#   clean      -> removed from those two sections again
+# When the blacklist changed, the lists are regenerated and validated, then
+# committed together.
+
+on:
+  schedule:
+    # Every two hours: the audit works through av_cache.tsv oldest-first, so a
+    # full sweep of all hosts completes within a day while each run stays short
+    # (at most 30 VirusTotal lookups, ~8 min).
+    - cron: "0 */2 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: av-audit
+  cancel-in-progress: false
+
+jobs:
+  audit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+
+    env:
+      UA: Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/69.0.3497.100 Safari/537.36
+      # VirusTotal public API: 4 requests/minute, 500/day. The script paces
+      # lookups (15s apart) and re-checks each host once per AV_TTL_DAYS.
+      VIRUSTOTAL_API_KEY: ${{ secrets.VIRUSTOTAL_API_KEY }}
+      GSB_API_KEY: ${{ secrets.GSB_API_KEY }}
+      AV_TTL_DAYS: "7"
+      VT_MIN_INTERVAL: "15"
+      VT_MAX_LOOKUPS: "30"
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+
+      - name: Set up Python
+        uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+
+      - name: Antivirus audit
+        id: audit
+        run: |
+          set -Eeuo pipefail
+          python3 scripts/av_audit.py
+          if git diff --quiet -- blacklist.txt; then
+            echo "changed=0" >> "$GITHUB_OUTPUT"
+          else
+            echo "changed=1" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Regenerate lists with the updated blacklist
+        if: steps.audit.outputs.changed == '1'
+        run: python3 scripts/update_trackers.py --workers 64
+
+      - name: Validate generated lists
+        run: python3 scripts/validate.py
+
+      - name: Commit and push when changed
+        run: |
+          set -Eeuo pipefail
+
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+
+          git add -A
+          if git diff --cached --quiet; then
+            echo "No changes to commit."
+            exit 0
+          fi
+
+          UPDATE=$(date -u '+%Y-%m-%d')
+          if [ "${{ steps.audit.outputs.changed }}" = "1" ]; then
+            TITLE="Update tracker lists + antivirus audit (${UPDATE})"
+          else
+            TITLE="Antivirus audit (${UPDATE})"
+          fi
+          git commit -m "${TITLE}"
+          git push origin "HEAD:${GITHUB_REF_NAME}"

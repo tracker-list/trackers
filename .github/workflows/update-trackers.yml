@@ -1,0 +1,98 @@
+name: Update Trackers
+
+# Merged tracker lists (trackerslist/ + TrackersListCollection/ + other public
+# aggregators). Runs daily:
+#   fetch -> normalize -> blacklist -> checks (DNS, TCP, TLS, announce reply,
+#   UDP BEP-15, /scrape) -> duplicate collapse -> latency order -> write lists +
+#   blacklist + README -> validate -> commit
+
+on:
+  schedule:
+    # Daily at 00:00 UTC
+    - cron: "0 0 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: update-trackers
+  cancel-in-progress: false
+
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+
+    env:
+      UA: Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/69.0.3497.100 Safari/537.36
+      # Newline separated. Leave unset to use the defaults baked into the script.
+      SOURCES_ALL: |
+        https://raw.githubusercontent.com/ngosang/trackerslist/master/trackers_all.txt
+        https://raw.githubusercontent.com/ngosang/trackerslist/master/trackers_all_http.txt
+        https://raw.githubusercontent.com/ngosang/trackerslist/master/trackers_all_https.txt
+        https://raw.githubusercontent.com/ngosang/trackerslist/master/trackers_all_udp.txt
+        https://raw.githubusercontent.com/ngosang/trackerslist/master/trackers_all_ws.txt
+        https://raw.githubusercontent.com/ngosang/trackerslist/master/trackers_all_i2p.txt
+        https://raw.githubusercontent.com/ngosang/trackerslist/master/trackers_all_yggdrasil.txt
+        https://raw.githubusercontent.com/ngosang/trackerslist/master/trackers_all_yggdrasil_ip.txt
+        https://raw.githubusercontent.com/ngosang/trackerslist/master/trackers_all_ip.txt
+        https://raw.githubusercontent.com/xiu2/TrackersListCollection/master/all.txt
+        https://raw.githubusercontent.com/xiu2/TrackersListCollection/master/http.txt
+        https://raw.githubusercontent.com/xiu2/TrackersListCollection/master/nohttp.txt
+        https://raw.githubusercontent.com/xiu2/TrackersListCollection/master/other.txt
+        https://newtrackon.com/api/live
+        https://newtrackon.com/api/all
+        https://raw.githubusercontent.com/DeSireFire/animeTrackerList/master/AT_all.txt
+        https://raw.githubusercontent.com/DeSireFire/animeTrackerList/master/AT_best.txt
+        https://raw.githubusercontent.com/adysec/tracker/main/trackers_all.txt
+        https://raw.githubusercontent.com/Tunglies/TrackersList/main/all.txt
+        https://raw.githubusercontent.com/hezhijie0327/Trackerslist/main/dist/combine.txt
+        https://raw.githubusercontent.com/kris3713/UltimateBTTrackersList/master/ultimate_trackers.txt
+      # "url|default reason" per line. Leave unset to use the script defaults.
+      BLACKLIST_SOURCES: |
+        https://raw.githubusercontent.com/ngosang/trackerslist/master/blacklist.txt|other
+        https://raw.githubusercontent.com/xiu2/TrackersListCollection/master/blacklist.txt|other
+        https://raw.githubusercontent.com/hezhijie0327/Trackerslist/main/dist/exclude.txt|unreachable
+      SOURCES_BEST: |
+        https://raw.githubusercontent.com/ngosang/trackerslist/master/trackers_best.txt
+        https://raw.githubusercontent.com/xiu2/TrackersListCollection/master/best.txt
+        https://newtrackon.com/api/stable
+        https://raw.githubusercontent.com/DeSireFire/animeTrackerList/master/AT_best.txt
+        https://raw.githubusercontent.com/adysec/tracker/main/trackers_best.txt
+        https://raw.githubusercontent.com/hezhijie0327/Trackerslist/main/dist/tracker.txt
+        https://raw.githubusercontent.com/kris3713/UltimateBTTrackersList/master/ultimate_trackers.txt
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+
+      - name: Set up Python
+        uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+
+      - name: Generate tracker files
+        run: python3 scripts/update_trackers.py --workers 64
+
+      - name: Validate generated lists
+        run: python3 scripts/validate.py
+
+      - name: Commit and push when changed
+        run: |
+          set -Eeuo pipefail
+
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+
+          git add -A
+          if git diff --cached --quiet; then
+            echo "No changes to commit."
+            exit 0
+          fi
+
+          UPDATE=$(date -u '+%Y-%m-%d')
+          git commit -m "Update tracker lists (${UPDATE})"
+          git push origin "HEAD:${GITHUB_REF_NAME}"
