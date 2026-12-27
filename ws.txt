@@ -6,9 +6,9 @@ wss://spacetradersapi-chatbox.herokuapp.com:443/announce
 
 wss://tracker.webtorrent.dev:443/announce
 
-wss://open.ftorrent.com:443
-
 wss://tracker.webtorrent.dev:443
+
+wss://open.ftorrent.com:443
 
 wss://tracker.magnetoo.io:443/announce
 
