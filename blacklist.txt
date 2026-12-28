@@ -18,6 +18,10 @@ https://tracker.jiesen.life:8443/announce
 
 udp://177.68.44.239:6969/announce
 
+udp://45.138.16.128:2710/announce
+
+udp://tracker.t-rb.org:6969/announce
+
 # suspicious
 
 http://213.159.215.198:6970/announce

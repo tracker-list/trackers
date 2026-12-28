@@ -1,5 +1,5 @@
-updated: 2026-12-26
-checked: 30/204 hosts
-pending: 174
+updated: 2026-12-28
+checked: 56/237 hosts
+pending: 181
 flagged malicious: 2
 flagged suspicious: 0
