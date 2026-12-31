@@ -216,8 +216,6 @@ http://retracker.mgts.by:80/announce
 
 http://s1124554.ha012.t.mydomain.zone:80/announce
 
-http://s1130638.ha016.t.mydomain.zone:80/announce
-
 http://s1130639.ha009.t.mydomain.zone:80/announce
 
 http://s1130642.ha014.t.mydomain.zone:80/announce
@@ -816,7 +814,11 @@ https://zer0day.000webhostapp.com:443/announce
 
 # failed verification: tcp
 
+http://0123456789nonexistent.com:80/announce
+
 http://0205.uptm.ch:6969/announce
+
+http://0d.kebhana.mx:443/announce
 
 http://106.14.254.164:6969/announce
 
@@ -1918,12 +1920,6 @@ http://34.52.190.155:6969/announce
 
 http://34.52.190.155:80/announce
 
-http://34.66.57.33:1337/announce
-
-http://34.66.57.33:443/announce
-
-http://34.66.57.33:6969/announce
-
 http://34.89.30.59:2710/announce
 
 http://34.89.30.59:80/announce
@@ -2482,8 +2478,6 @@ http://fxtt.ru:80/announce
 
 http://home.kray.pw:6969/announce
 
-http://home.yxgz.club:6969/announce
-
 http://incine.ru:6969/announce
 
 http://inferno.demonoid.me:3414/announce
@@ -2495,8 +2489,6 @@ http://ipv4announce.sktorrent.eu:6969/announce
 http://ipv6.govt.hu:6969/announce
 
 http://ipv6.rer.lol:6969/announce
-
-http://isk.richardsw.club:6969/announce
 
 http://joczo.duckdns.org:6969/announce
 
@@ -2528,6 +2520,8 @@ http://open.acgtracker.com:1096/announce
 
 http://open.tracker.ink:6969/announce
 
+http://open.trackerlist.xyz:80/announce
+
 http://p4p.arenabg.ch:1337/announce
 
 http://p4p.arenabg.com:1337/announce
@@ -2554,6 +2548,8 @@ http://retracker.seven-sky.net:80/announce
 
 http://retracker.sevstar.net:2710/announce
 
+http://retracker.spark-rostov.ru:80/announce
+
 http://rfc5746.mywaifu.best:6969/announce
 
 http://rotracker.ohys.net:80/announce
@@ -2570,7 +2566,7 @@ http://secure.pow7.com:80/announce
 
 http://seeders-paradise.org:80/announce
 
-http://shubt.net:2710/announce
+http://share.hkg-fansub.info:80/announce.php
 
 http://siwserver.duckdns.org:9900/announce
 
@@ -2583,6 +2579,8 @@ http://t2.pow7.com:80/announce
 http://taciturn-shadow.spb.ru:6969/announce
 
 http://thitgaluoc.dynu.net:6969/announce
+
+http://torrent.hificode.in:6969/announce
 
 http://torrentsmd.eu:8080/announce
 
@@ -2610,15 +2608,9 @@ http://tracker.beeimg.com:6969/announce
 
 http://tracker.best-torrents.net:6969/announce
 
-http://tracker.bittor.pw:1337/announce
-
 http://tracker.blazing.de:6969/announce
 
-http://tracker.bt-hash.com:80/announce
-
 http://tracker.btzero.net:8080/announce
-
-http://tracker.bz:80/announce
 
 http://tracker.cbase.cc:6969/announce
 
@@ -2627,8 +2619,6 @@ http://tracker.chaoz.li:2710/announce
 http://tracker.city9x.com:2710/announce
 
 http://tracker.coppersurfer.tk:6969/announce
-
-http://tracker.corpscorp.online:80/announce
 
 http://tracker.cutie.dating:80/announce
 
@@ -2672,17 +2662,19 @@ http://tracker.ktxp.com:7070/announce
 
 http://tracker.kuroy.me:5944/announce
 
+http://tracker.lintk.me:2710/announce
+
 http://tracker.lyretain.site:2710/announce
 
 http://tracker.merded.xyz:8000/announce
 
 http://tracker.mg64.net:6881/announce
 
-http://tracker.moxing.party:6969/announce
-
 http://tracker.netmap.top:6969/announce
 
 http://tracker.nexusstream.eu:6969/announce
+
+http://tracker.nucozer-tracker.ml:2710/announce
 
 http://tracker.nyaa.uk:6969/announce
 
@@ -2770,8 +2762,6 @@ http://www.all4nothin.net:80/announce
 
 http://www.ansktracker.net:80/announce
 
-http://www.genesis-sp.org:2710/announce
-
 http://www.loushao.net:8080/announce
 
 http://www.nartlof.com.br:6969/announce
@@ -2787,10 +2777,6 @@ http://www.siambt.com:80/announce
 http://www.skyts.net:6969/announce
 
 http://www.torrent-downloads.to:2710/announce
-
-http://www.torrentsnipe.info:2701/announce
-
-https://0d.kebhana.mx:443/announce
 
 https://107.150.14.110:6969/announce
 
@@ -2882,10 +2868,6 @@ https://inferno.demonoid.is:443/announce
 
 https://ipv4.rer.lol:2710/announce
 
-https://jvavav.com:443/announce
-
-https://mathkangaroo.jp:443/announce
-
 https://mgtracker.org:2710/announce
 
 https://mgtracker.org:6969/announce
@@ -2893,8 +2875,6 @@ https://mgtracker.org:6969/announce
 https://ns349743.ip-91-121-106.eu:80/announce
 
 https://open.acgtracker.com:1096/announce
-
-https://opentracker.cc:443/announce
 
 https://p4p.arenabg.ch:1337/announce
 
@@ -2916,7 +2896,7 @@ https://tr.bangumi.moe:6969/announce
 
 https://tr.burnabyhighstar.com:443/announce
 
-https://tr.qfruiti.in:443/announce
+https://tr.doogh.club:443/announce
 
 https://tracker.4.babico.name.tr:443/announce
 
@@ -2924,7 +2904,7 @@ https://tracker.aletorrenty.pl:2710/announce
 
 https://tracker.babico.name.tr:443/announce
 
-https://tracker.bt-hash.com:443/announce
+https://tracker.bittor.pw:1337/announce
 
 https://tracker.cutie.dating:443/announce
 
@@ -2946,13 +2926,13 @@ https://tracker.iriseden.fr:443/announce
 
 https://tracker.kuroy.me:5944/announce
 
-https://tracker.lenition.de:443/announce
-
 https://tracker.logirl.moe:443/announce
 
 https://tracker.mg64.net:6881/announce
 
 https://tracker.mlsub.net:443/announce
+
+https://tracker.moxing.party:6969/announce
 
 https://tracker.netmap.top:8443/announce
 
@@ -2986,6 +2966,8 @@ wss://tracker.ghostchu-services.top:443/announce
 
 https://00.xxtor.com:443/announce
 
+https://0d.kebhana.mx:443/announce
+
 https://337hhh.xyz:443/announce
 
 https://9001-digitaladeel-bkwl-launch-oovrfk6mpz.app.codeanywhere.com:443/announce
@@ -3006,6 +2988,8 @@ https://thetracker.org:80/announce
 
 https://torrentsmd.com:8080/announce
 
+https://torrentsmd.me:8080/announce
+
 https://tr.abiir.top:443/announce
 
 https://tracker.bug38.com:443/announce
@@ -3016,6 +3000,8 @@ https://tracker.kawaii.id:443/announce
 
 https://tracker.leaves.red:443/announce
 
+https://tracker.lenition.de:443/announce
+
 https://tracker.manager.itislove.cz:443/announce
 
 https://tracker.pterclub.com:443/announce
@@ -3023,6 +3009,8 @@ https://tracker.pterclub.com:443/announce
 https://tracker.renfei.net:8080/announce
 
 https://tracker.samcze.pl:443/announce
+
+https://tracker.tvgc.win:443/announce
 
 https://tracker2.leaves.red:443/announce
 
@@ -3038,13 +3026,11 @@ https://yuki.bt.bontal.net:443/announce
 
 wss://qot.abiir.top:443/announce
 
+wss://tracker.magnetoo.io:443/announce
+
 # failed verification: http
 
 http://00.xxtor.com:443/announce
-
-http://0123456789nonexistent.com:80/announce
-
-http://0d.kebhana.mx:443/announce
 
 http://125.227.79.123:80/announce
 
@@ -3060,11 +3046,13 @@ http://185.148.3.231:80/announce
 
 http://195.123.209.40:80/announce
 
-http://34.66.57.33:11450/announce
+http://34.66.57.33:1337/announce
 
 http://34.66.57.33:2701/announce
 
-http://34.66.57.33:2710/announce
+http://34.66.57.33:443/announce
+
+http://34.66.57.33:6969/announce
 
 http://34.66.57.33:80/announce
 
@@ -3094,8 +3082,6 @@ http://bt.xcty.eu.org:2095/announce
 
 http://bt4.t-ru.org:80/announce
 
-http://buny.uk:6969/announce
-
 http://bvarf.tracker.sh:2086/announce
 
 http://bz.tracker.bz:80/announce
@@ -3114,9 +3100,13 @@ http://h4.trakx.nibba.trade:80/announce
 
 http://highteahop.top:6960/announce
 
+http://home.yxgz.club:6969/announce
+
 http://i.bandito.org:80/announce
 
 http://irrenhaus.dyndns.dk:80/announce
+
+http://isk.richardsw.club:6969/announce
 
 http://jvavav.com:80/announce
 
@@ -3138,7 +3128,7 @@ http://npupt.com:80/announce
 
 http://open.stealth.si:80/announce
 
-http://open.trackerlist.xyz:80/announce
+http://open.touki.ru:80/announce
 
 http://opentracker.xyz:80/announce
 
@@ -3146,15 +3136,13 @@ http://retracker.gorcomnet.ru:80/announce
 
 http://retracker.joxnet.ru:80/announce
 
-http://retracker.spark-rostov.ru:80/announce
-
 http://retracker.telecom.by:80/announce
 
 http://retracker.xxtor.com:80/announce
 
-http://share.hkg-fansub.info:80/announce
+http://s1130638.ha016.t.mydomain.zone:80/announce
 
-http://share.hkg-fansub.info:80/announce.php
+http://shubt.net:2710/announce
 
 http://siambit.com:80/announce
 
@@ -3170,21 +3158,23 @@ http://thetracker.org:80/announce
 
 http://tk.leechshield.link:80/announce
 
-http://torrent.hificode.in:6969/announce
-
 http://torrent.mp3quran.net:80/announce
 
 http://tr.nyacat.pw:443/announce
 
 http://tr.nyacat.pw:80/announce
 
+http://tracker.bittor.pw:1337/announce
+
 http://tracker.bittorrent.am:80/announce
 
 http://tracker.bittorrent.am:80/announceName
 
+http://tracker.bt-hash.com:80/announce
+
 http://tracker.bt4g.com:2095/announce
 
-http://tracker.dmcomic.org:2710/announce
+http://tracker.bz:80/announce
 
 http://tracker.dump.cl:6969/announce
 
@@ -3206,11 +3196,9 @@ http://tracker.leechshield.link:443/announce
 
 http://tracker.lilithraws.org:443/announce
 
-http://tracker.lintk.me:2710/announce
-
 http://tracker.m-team.cc:80/announce
 
-http://tracker.nucozer-tracker.ml:2710/announce
+http://tracker.moxing.party:6969/announce
 
 http://tracker.openzim.org:80/announce
 
@@ -3252,7 +3240,7 @@ http://www.bitseduce.com:80/announce
 
 http://www.biztorrents.com:80/announce
 
-http://www.chouchou.club:8080/announce
+http://www.genesis-sp.org:2710/announce
 
 http://www.legittorrents.info:80/announce
 
@@ -3308,11 +3296,17 @@ https://hdpt.xyz:443/announce
 
 https://ht.therarbg.to:443/announce
 
+https://jvavav.com:443/announce
+
+https://mathkangaroo.jp:443/announce
+
 https://on.springsunday.net:443/announce
 
 https://open.touki.ru:443/announce
 
 https://opentracker.8880085.xyz:443/announce
+
+https://opentracker.cc:443/announce
 
 https://opentracker.co:443/announce
 
@@ -3340,11 +3334,9 @@ https://tk.mabo.ltd:443/announce
 
 https://torrentonline.cc:443/announce
 
-https://torrentsmd.me:8080/announce
-
-https://tr.doogh.club:443/announce
-
 https://tr.nyacat.pw:443/announce
+
+https://tr.qfruiti.in:443/announce
 
 https://tr.ready4.icu:443/announce
 
@@ -3354,9 +3346,9 @@ https://tracker.adgk.net:443/announce
 
 https://tracker.augrains.com:443/announce
 
-https://tracker.bittor.pw:1337/announce
-
 https://tracker.bittorrent.am:443/announce
+
+https://tracker.bt-hash.com:443/announce
 
 https://tracker.bt4g.com:443/announce
 
@@ -3367,6 +3359,8 @@ https://tracker.carpt.net:443/announce
 https://tracker.cinefiles.info:443/announce
 
 https://tracker.dler.org:6969/announce
+
+https://tracker.enitin.xyz:443/announce
 
 https://tracker.gcrenwp.top:443/announce
 
@@ -3396,8 +3390,6 @@ https://tracker.maya.no.eu.org:443/announce
 
 https://tracker.midnightprogrammer.net:443/announce
 
-https://tracker.moxing.party:6969/announce
-
 https://tracker.opentrackr.org:1337/announce
 
 https://tracker.piggo.me:443/announce
@@ -3423,8 +3415,6 @@ https://tracker.sjtu.edu.cn:443/announce
 https://tracker.torrentbd.net:443/announce
 
 https://tracker.totheglory.im:443/announce
-
-https://tracker.tvgc.win:443/announce
 
 https://tracker.wsaoa.eu.org:443/announce
 
@@ -3562,7 +3552,7 @@ udp://120.78.150.131:6969/announce
 
 udp://121.199.16.229:6969/announce
 
-udp://123.245.62.58:6969/announce
+udp://123.245.62.40:6969/announce
 
 udp://123.245.62.62:6969/announce
 
@@ -3697,6 +3687,8 @@ udp://156.234.201.18:80/announce
 udp://157.131.124.190:6969/announce
 
 udp://158.101.161.60:3131/announce
+
+udp://159.146.99.45:6969/announce
 
 udp://159.195.43.181:6969/announce
 
@@ -4750,6 +4742,8 @@ udp://7.rarbg.to:2710/announce
 
 udp://74.119.150.221:6969/announce
 
+udp://74.81.245.60:2010/announce
+
 udp://74.82.52.209:6969/announce
 
 udp://77.91.85.95:6969/announce
@@ -5180,6 +5174,8 @@ udp://astrr.ru:6969/announce
 
 udp://astrra.space:6969/announce
 
+udp://atrack.pow7.com:6969/announce
+
 udp://auratorrent.pl:8089/announce
 
 udp://axell24.ru:6969/announce
@@ -5398,8 +5394,6 @@ udp://h85-235-17-132.cust.a3fiber.se:6969/announce
 
 udp://hbsy.zhuqiy.eu.org:6666/announce
 
-udp://hidden.torrentonline.cc:42069/announce
-
 udp://hificode.in:6969/announce
 
 udp://home.kray.pw:6969/announce
@@ -5415,8 +5409,6 @@ udp://hz.is:3000/announce
 udp://hzzwly.gq:6969/announce
 
 udp://i-p-v-6.tk:6969/announce
-
-udp://ibksturm.synology.me:6969/announce
 
 udp://incine.ru:6969/announce
 
@@ -5714,6 +5706,8 @@ udp://sanincode.com:6969/announce
 
 udp://sd-161673.dedibox.fr:6969/announce
 
+udp://secure.pow7.com:6969/announce
+
 udp://serpb.vpsburti.com:6969/announce
 
 udp://shadowshq.eddie4.nl:6969/announce
@@ -5836,6 +5830,8 @@ udp://touhou.kawaiiarts.com:6969/announce
 
 udp://tr.bangumi.moe:6969/announce
 
+udp://tr.btube3.com:2010/announce
+
 udp://tr.cili001.com:8070/announce
 
 udp://tr.movian.eu:6969/announce
@@ -5903,6 +5899,8 @@ udp://tracker.birkenwald.de:6969/announce
 udp://tracker.bitcoinindia.space:6969/announce
 
 udp://tracker.bitsearch.to:1337/announce
+
+udp://tracker.bittor.pw:1337/announce
 
 udp://tracker.blacksparrowmedia.net:6969/announce
 
@@ -5990,9 +5988,9 @@ udp://tracker.exe.in.th:6969/announce
 
 udp://tracker.farted.net:6969/announce
 
-udp://tracker.fatkhoala.org:13740/announce
+udp://tracker.fatkhoala.org:13720/announce
 
-udp://tracker.fatkhoala.org:13750/announce
+udp://tracker.fatkhoala.org:13740/announce
 
 udp://tracker.fatkhoala.org:13790/announce
 
@@ -6190,6 +6188,8 @@ udp://tracker.skyts.net:6969/announce
 
 udp://tracker.srv00.com:6969/announce
 
+udp://tracker.startwork.cv:1337/announce
+
 udp://tracker.supertracker.net:1337/announce
 
 udp://tracker.swateam.org.uk:2710/announce
@@ -6203,10 +6203,6 @@ udp://tracker.tallpenguin.org:15710/announce
 udp://tracker.tallpenguin.org:15730/announce
 
 udp://tracker.tallpenguin.org:15750/announce
-
-udp://tracker.tallpenguin.org:15770/announce
-
-udp://tracker.tallpenguin.org:15800/announce
 
 udp://tracker.tcp.exchange:6969/announce
 
@@ -6399,6 +6395,8 @@ udp://vps-dd0a0715.vps.ovh.net:6969/announce
 udp://vps02.net.orel.ru:80/announce
 
 udp://wambo.club:1337/announce
+
+udp://wegkxfcivgx.ydns.eu:80/announce
 
 udp://wepzone.net:6969/announce
 
